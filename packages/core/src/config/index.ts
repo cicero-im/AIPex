@@ -10,7 +10,10 @@ export {
   type AppSettings,
   type CustomModelConfig,
   DEFAULT_APP_SETTINGS,
+  DEFAULT_VOICE_SETTINGS,
   type ProviderType,
+  type VoiceMode,
+  type VoiceSettings,
 } from "./settings.js";
 export {
   type AutomationMode,

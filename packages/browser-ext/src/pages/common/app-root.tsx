@@ -10,8 +10,15 @@ import { I18nProvider } from "@aipexstudio/aipex-react/i18n/context";
 import type { Language } from "@aipexstudio/aipex-react/i18n/types";
 import { ThemeProvider } from "@aipexstudio/aipex-react/theme/context";
 import type { Theme } from "@aipexstudio/aipex-react/theme/types";
-import { ChromeStorageAdapter } from "@aipexstudio/browser-runtime";
-import React, { useState } from "react";
+import type { VoiceSessionManager } from "@aipexstudio/browser-runtime";
+import {
+  ChromeStorageAdapter,
+  createAudioPlayer,
+  createAudioRecorder,
+  createGenaiVoiceService,
+  createVoiceSessionManager,
+} from "@aipexstudio/browser-runtime";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { chromeStorageAdapter } from "../../hooks";
 import { AutomationModeInputToolbar } from "../../lib/automation-mode-toolbar";
@@ -25,9 +32,31 @@ import {
 import { BrowserChatHeader } from "../../lib/browser-chat-header";
 import { InterventionModeProvider } from "../../lib/intervention-mode-context";
 import { InterventionUI } from "../../lib/intervention-ui";
+import { VoiceInputSlot } from "../../lib/voice-input-slot";
 
 const i18nStorageAdapter = new ChromeStorageAdapter<Language>();
 const themeStorageAdapter = new ChromeStorageAdapter<Theme>();
+
+function useVoiceManager(apiKey: string | undefined) {
+  const managerRef = useRef<VoiceSessionManager | null>(null);
+
+  return useMemo(() => {
+    if (!apiKey) return null;
+
+    if (!managerRef.current) {
+      const recorder = createAudioRecorder();
+      const player = createAudioPlayer();
+      const voiceService = createGenaiVoiceService({ apiKey });
+      managerRef.current = createVoiceSessionManager({
+        recorder,
+        player,
+        voiceService,
+      });
+    }
+
+    return managerRef.current;
+  }, [apiKey]);
+}
 
 function ChatApp() {
   const { settings, isLoading } = useChatConfig({
@@ -52,6 +81,26 @@ function ChatApp() {
 
   const [interventionMode, setInterventionMode] =
     useState<InterventionMode>("passive");
+
+  const googleApiKey =
+    settings.aiProvider === "google" ? settings.aiToken : undefined;
+  const voiceManager = useVoiceManager(googleApiKey);
+
+  const voiceMode = settings.voice?.voiceMode ?? "off";
+  const showVoiceInput = voiceMode === "send" || voiceMode === "both";
+
+  const renderVoiceInput = useCallback(
+    (props: { onTranscription?: (text: string) => void }) => {
+      if (!showVoiceInput || !voiceManager) return null;
+      return (
+        <VoiceInputSlot
+          voiceManager={voiceManager}
+          onTranscription={props.onTranscription}
+        />
+      );
+    },
+    [showVoiceInput, voiceManager],
+  );
 
   if (isLoading) {
     return (
@@ -82,6 +131,7 @@ function ChatApp() {
             />
           ),
           inputToolbar: (props) => <AutomationModeInputToolbar {...props} />,
+          voiceInput: showVoiceInput ? renderVoiceInput : undefined,
         }}
       />
     </InterventionModeProvider>

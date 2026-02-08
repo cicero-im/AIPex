@@ -100,6 +100,14 @@ export interface ToolDisplaySlotProps {
 
 // ============ Slots Configuration ============
 
+export interface VoiceInputSlotProps {
+  onTranscription?: (text: string) => void;
+}
+
+export interface TtsSlotProps {
+  text: string;
+}
+
 export interface ChatbotSlots {
   /** Custom message actions (regenerate, copy, etc.) */
   messageActions?: (props: MessageActionsSlotProps) => ReactNode;
@@ -121,6 +129,10 @@ export interface ChatbotSlots {
   loadingIndicator?: () => ReactNode;
   /** Content to render after all messages (for platform-specific features like interventions) */
   afterMessages?: () => ReactNode;
+  /** Voice input button slot - rendered in the input toolbar */
+  voiceInput?: (props: VoiceInputSlotProps) => ReactNode;
+  /** TTS play button slot - rendered on assistant messages */
+  ttsButton?: (props: TtsSlotProps) => ReactNode;
 }
 
 // ============ Components Configuration ============

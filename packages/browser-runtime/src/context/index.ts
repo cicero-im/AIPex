@@ -7,6 +7,12 @@ import type { ContextManager } from "@aipexstudio/aipex-core";
 
 export { BookmarksProvider } from "./bookmarks-provider";
 export { CurrentPageProvider } from "./current-page-provider";
+export type { FormDetectionContext } from "./form-detection-provider";
+export {
+  detectFormPurpose,
+  FormDetectionProvider,
+  isGovernmentSite,
+} from "./form-detection-provider";
 export { HistoryProvider } from "./history-provider";
 export { ScreenshotProvider } from "./screenshot-provider";
 export { TabsProvider } from "./tabs-provider";
