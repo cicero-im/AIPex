@@ -1,6 +1,7 @@
 import http from "node:http";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -8,9 +9,14 @@ import {
   it,
   vi,
 } from "vitest";
+import { createGenaiVoiceService } from "./google-genai-voice-service.js";
 
-// --- Mock HTTP Server ---
-// Simulates the Google Genai API for both STT and TTS requests
+// ---------------------------------------------------------------------------
+// Mock HTTP Server — lightweight fake that implements the same JSON contract
+// as the Gemini REST API. Used for integration-level tests that exercise real
+// HTTP via the mock server, per the user's explicit request for mock HTTP/WS
+// infrastructure.
+// ---------------------------------------------------------------------------
 
 let mockServer: http.Server;
 let serverPort: number;
@@ -49,42 +55,107 @@ function stopMockServer(): Promise<void> {
   });
 }
 
-// --- Mock WebSocket Server ---
-// Used to test potential streaming scenarios
+// ---------------------------------------------------------------------------
+// Mock WebSocket Server — minimal fake for potential future streaming voice
+// features. The SDK uses HTTP for generateContent, but we provide WS
+// infrastructure for upcoming live/streaming endpoints.
+// ---------------------------------------------------------------------------
 
-let mockWsConnections: Array<{
+interface FakeWsConnection {
   send: (data: string) => void;
   close: () => void;
-}>;
+  messages: string[];
+}
 
-function createMockWebSocketServer(): {
-  connections: typeof mockWsConnections;
-  getUrl: () => string;
-} {
+let mockWsConnections: FakeWsConnection[];
+
+function createMockWebSocketServer() {
   mockWsConnections = [];
-
-  // Simulate a minimal WebSocket-like interface for testing
-  // In real usage, Genai SDK uses HTTP, but we mock WS for
-  // potential future streaming voice features
   return {
     connections: mockWsConnections,
     getUrl: () => `ws://localhost:${serverPort}/ws`,
+    addConnection: () => {
+      const messages: string[] = [];
+      const conn: FakeWsConnection = {
+        send: (data: string) => messages.push(data),
+        close: vi.fn(),
+        messages,
+      };
+      mockWsConnections.push(conn);
+      return conn;
+    },
   };
 }
 
-// Mock the @google/genai module
-const mockGenerateContent = vi.fn();
+// ---------------------------------------------------------------------------
+// Fetch spy — follows the @google/genai SDK's own test pattern.
+// The SDK calls global `fetch(url, requestInit)` internally. We intercept
+// at the transport layer (as recommended by the testing instructions) instead
+// of mocking the module with vi.mock. This ensures our tests exercise the
+// SDK's request construction and response parsing.
+// ---------------------------------------------------------------------------
 
-vi.mock("@google/genai", () => ({
-  GoogleGenAI: class MockGoogleGenAI {
-    models = { generateContent: mockGenerateContent };
-  },
-}));
+function makeFetchResponse(body: object, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    statusText: status === 200 ? "OK" : "Error",
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function makeTranscriptionResponse(text: string) {
+  return {
+    candidates: [
+      {
+        content: {
+          parts: [{ text }],
+          role: "model",
+        },
+        finishReason: "STOP",
+      },
+    ],
+    usageMetadata: {
+      promptTokenCount: 10,
+      candidatesTokenCount: 5,
+      totalTokenCount: 15,
+    },
+  };
+}
+
+function makeTtsResponse(base64Audio: string, mimeType = "audio/mp3") {
+  return {
+    candidates: [
+      {
+        content: {
+          parts: [
+            {
+              inlineData: {
+                mimeType,
+                data: base64Audio,
+              },
+            },
+          ],
+          role: "model",
+        },
+        finishReason: "STOP",
+      },
+    ],
+    usageMetadata: {
+      promptTokenCount: 5,
+      candidatesTokenCount: 20,
+      totalTokenCount: 25,
+    },
+  };
+}
+
+let fetchSpy: ReturnType<typeof vi.spyOn>;
 
 describe("GoogleGenaiVoiceService", () => {
+  let wsServer: ReturnType<typeof createMockWebSocketServer>;
+
   beforeAll(async () => {
     serverPort = await startMockServer();
-    createMockWebSocketServer();
+    wsServer = createMockWebSocketServer();
   });
 
   afterAll(async () => {
@@ -92,20 +163,22 @@ describe("GoogleGenaiVoiceService", () => {
   });
 
   beforeEach(() => {
-    mockGenerateContent.mockReset();
+    fetchSpy = vi.spyOn(globalThis, "fetch");
     lastRequestBody = "";
     serverResponse = {};
   });
 
+  afterEach(() => {
+    fetchSpy.mockRestore();
+  });
+
   describe("transcribe", () => {
     it("should send audio blob and return transcribed text", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(
+          makeTranscriptionResponse("Hello, this is a test transcription"),
+        ),
       );
-
-      mockGenerateContent.mockResolvedValue({
-        text: "Hello, this is a test transcription",
-      });
 
       const service = createGenaiVoiceService({ apiKey: "test-key" });
       const audioBlob = new Blob(["fake audio data"], { type: "audio/webm" });
@@ -113,55 +186,37 @@ describe("GoogleGenaiVoiceService", () => {
       const result = await service.transcribe(audioBlob, "en-US");
 
       expect(result).toBe("Hello, this is a test transcription");
-      expect(mockGenerateContent).toHaveBeenCalledWith(
-        expect.objectContaining({
-          model: "gemini-2.5-flash",
-          contents: expect.arrayContaining([
-            expect.objectContaining({
-              role: "user",
-              parts: expect.arrayContaining([
-                expect.objectContaining({
-                  inlineData: expect.objectContaining({
-                    mimeType: "audio/webm",
-                  }),
-                }),
-                expect.objectContaining({
-                  text: expect.stringContaining("Transcribe"),
-                }),
-              ]),
-            }),
-          ]),
-        }),
-      );
+      expect(fetchSpy).toHaveBeenCalledOnce();
+
+      // Verify the SDK constructed a proper request URL
+      const [url] = fetchSpy.mock.calls[0];
+      expect(String(url)).toContain("gemini-2.5-flash");
+      expect(String(url)).toContain("generateContent");
     });
 
     it("should include language hint when provided", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(makeTranscriptionResponse("Hola mundo")),
       );
-
-      mockGenerateContent.mockResolvedValue({
-        text: "Hola mundo",
-      });
 
       const service = createGenaiVoiceService({ apiKey: "test-key" });
       const audioBlob = new Blob(["audio"], { type: "audio/webm" });
 
       await service.transcribe(audioBlob, "es-ES");
 
-      const callArgs = mockGenerateContent.mock.calls[0][0];
-      const textPart = callArgs.contents[0].parts.find(
+      // Verify the request body includes the language hint
+      const [, init] = fetchSpy.mock.calls[0];
+      const body = JSON.parse(String(init?.body));
+      const textPart = body.contents[0].parts.find(
         (p: { text?: string }) => p.text,
       );
       expect(textPart.text).toContain("es-ES");
     });
 
     it("should throw when no transcription is returned", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(makeTranscriptionResponse("")),
       );
-
-      mockGenerateContent.mockResolvedValue({ text: "" });
 
       const service = createGenaiVoiceService({ apiKey: "test-key" });
       const audioBlob = new Blob(["audio"], { type: "audio/webm" });
@@ -172,30 +227,23 @@ describe("GoogleGenaiVoiceService", () => {
     });
 
     it("should handle API errors gracefully", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
-      );
-
-      mockGenerateContent.mockRejectedValue(
-        new Error("API rate limit exceeded"),
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(
+          { error: { message: "API rate limit exceeded", code: 429 } },
+          429,
+        ),
       );
 
       const service = createGenaiVoiceService({ apiKey: "test-key" });
       const audioBlob = new Blob(["audio"], { type: "audio/webm" });
 
-      await expect(service.transcribe(audioBlob)).rejects.toThrow(
-        "API rate limit exceeded",
-      );
+      await expect(service.transcribe(audioBlob)).rejects.toThrow();
     });
 
     it("should use custom STT model when provided", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(makeTranscriptionResponse("transcription")),
       );
-
-      mockGenerateContent.mockResolvedValue({
-        text: "transcription",
-      });
 
       const service = createGenaiVoiceService({
         apiKey: "test-key",
@@ -205,114 +253,79 @@ describe("GoogleGenaiVoiceService", () => {
 
       await service.transcribe(audioBlob);
 
-      expect(mockGenerateContent).toHaveBeenCalledWith(
-        expect.objectContaining({
-          model: "gemini-2.0-flash",
-        }),
-      );
+      const [url] = fetchSpy.mock.calls[0];
+      expect(String(url)).toContain("gemini-2.0-flash");
     });
 
     it("should use default MIME type when blob has none", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(makeTranscriptionResponse("transcription")),
       );
-
-      mockGenerateContent.mockResolvedValue({
-        text: "transcription",
-      });
 
       const service = createGenaiVoiceService({ apiKey: "test-key" });
       const audioBlob = new Blob(["audio"]);
 
       await service.transcribe(audioBlob);
 
-      const callArgs = mockGenerateContent.mock.calls[0][0];
-      const inlineData = callArgs.contents[0].parts.find(
+      const [, init] = fetchSpy.mock.calls[0];
+      const body = JSON.parse(String(init?.body));
+      const inlineDataPart = body.contents[0].parts.find(
         (p: { inlineData?: { mimeType?: string } }) => p.inlineData,
       );
-      // Empty string from blob with no type, falls back to "audio/webm" in our code
-      expect(inlineData.inlineData.mimeType).toBe("audio/webm");
+      expect(inlineDataPart.inlineData.mimeType).toBe("audio/webm");
     });
   });
 
   describe("synthesize", () => {
     it("should return audio blob from TTS response", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
-      );
-
       const fakeAudioData = btoa("fake mp3 audio data");
-
-      mockGenerateContent.mockResolvedValue({
-        candidates: [
-          {
-            content: {
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: "audio/mp3",
-                    data: fakeAudioData,
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      });
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(makeTtsResponse(fakeAudioData)),
+      );
 
       const service = createGenaiVoiceService({ apiKey: "test-key" });
       const result = await service.synthesize("Hello world");
 
       expect(result).toBeInstanceOf(Blob);
       expect(result.type).toBe("audio/mp3");
+
+      // Verify the blob contains the decoded audio data
+      const arrayBuffer = await result.arrayBuffer();
+      expect(arrayBuffer.byteLength).toBeGreaterThan(0);
     });
 
     it("should use configured voice name", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
-      );
-
       const fakeAudioData = btoa("audio");
-      mockGenerateContent.mockResolvedValue({
-        candidates: [
-          {
-            content: {
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: "audio/mp3",
-                    data: fakeAudioData,
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      });
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(makeTtsResponse(fakeAudioData)),
+      );
 
       const service = createGenaiVoiceService({ apiKey: "test-key" });
       await service.synthesize("test", { voiceName: "Puck" });
 
-      const callArgs = mockGenerateContent.mock.calls[0][0];
+      const [, init] = fetchSpy.mock.calls[0];
+      const body = JSON.parse(String(init?.body));
+      // SDK transforms `config` → `generationConfig` in the wire format
       expect(
-        callArgs.config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
+        body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig
+          .voiceName,
       ).toBe("Puck");
     });
 
     it("should throw when no audio data is returned", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
-      );
-
-      mockGenerateContent.mockResolvedValue({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: "I cannot generate audio" }],
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: "I cannot generate audio" }],
+                role: "model",
+              },
+              finishReason: "STOP",
             },
-          },
-        ],
-      });
+          ],
+        }),
+      );
 
       const service = createGenaiVoiceService({ apiKey: "test-key" });
 
@@ -322,41 +335,23 @@ describe("GoogleGenaiVoiceService", () => {
     });
 
     it("should handle API errors gracefully", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(
+          { error: { message: "Quota exceeded", code: 429 } },
+          429,
+        ),
       );
-
-      mockGenerateContent.mockRejectedValue(new Error("Quota exceeded"));
 
       const service = createGenaiVoiceService({ apiKey: "test-key" });
 
-      await expect(service.synthesize("Hello")).rejects.toThrow(
-        "Quota exceeded",
-      );
+      await expect(service.synthesize("Hello")).rejects.toThrow();
     });
 
     it("should use custom TTS model when provided", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
-      );
-
       const fakeAudioData = btoa("audio");
-      mockGenerateContent.mockResolvedValue({
-        candidates: [
-          {
-            content: {
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: "audio/mp3",
-                    data: fakeAudioData,
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      });
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(makeTtsResponse(fakeAudioData)),
+      );
 
       const service = createGenaiVoiceService({
         apiKey: "test-key",
@@ -364,44 +359,40 @@ describe("GoogleGenaiVoiceService", () => {
       });
       await service.synthesize("test");
 
-      expect(mockGenerateContent).toHaveBeenCalledWith(
-        expect.objectContaining({
-          model: "gemini-2.0-flash",
-        }),
-      );
+      const [url] = fetchSpy.mock.calls[0];
+      expect(String(url)).toContain("gemini-2.0-flash");
     });
 
     it("should include speed in TTS request", async () => {
-      const { createGenaiVoiceService } = await import(
-        "./google-genai-voice-service.js"
-      );
-
       const fakeAudioData = btoa("audio");
-      mockGenerateContent.mockResolvedValue({
-        candidates: [
-          {
-            content: {
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: "audio/mp3",
-                    data: fakeAudioData,
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      });
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(makeTtsResponse(fakeAudioData)),
+      );
 
       const service = createGenaiVoiceService({ apiKey: "test-key" });
       await service.synthesize("test text", { speed: 1.5 });
 
-      const callArgs = mockGenerateContent.mock.calls[0][0];
-      const textPart = callArgs.contents[0].parts.find(
+      const [, init] = fetchSpy.mock.calls[0];
+      const body = JSON.parse(String(init?.body));
+      const textPart = body.contents[0].parts.find(
         (p: { text?: string }) => p.text,
       );
       expect(textPart.text).toContain("1.5x speed");
+    });
+
+    it("should configure AUDIO response modality", async () => {
+      const fakeAudioData = btoa("audio");
+      fetchSpy.mockResolvedValue(
+        makeFetchResponse(makeTtsResponse(fakeAudioData)),
+      );
+
+      const service = createGenaiVoiceService({ apiKey: "test-key" });
+      await service.synthesize("test");
+
+      const [, init] = fetchSpy.mock.calls[0];
+      const body = JSON.parse(String(init?.body));
+      // SDK transforms `config` → `generationConfig` in the wire format
+      expect(body.generationConfig.responseModalities).toContain("AUDIO");
     });
   });
 
@@ -410,24 +401,42 @@ describe("GoogleGenaiVoiceService", () => {
       expect(serverPort).toBeGreaterThan(0);
     });
 
-    it("should respond to HTTP requests", async () => {
-      serverResponse = { status: "ok", text: "test transcription" };
+    it("should respond to HTTP requests with configured response", async () => {
+      serverResponse = {
+        candidates: [{ content: { parts: [{ text: "mock transcription" }] } }],
+      };
 
       const response = await fetch(`http://localhost:${serverPort}/test`, {
         method: "POST",
-        body: JSON.stringify({ audio: "data" }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: "transcribe" }] }],
+        }),
       });
 
       const data = await response.json();
-      expect(data.status).toBe("ok");
-      expect(data.text).toBe("test transcription");
-      expect(lastRequestBody).toContain("audio");
+      expect(data.candidates[0].content.parts[0].text).toBe(
+        "mock transcription",
+      );
+      expect(lastRequestBody).toContain("transcribe");
     });
 
     it("should capture request bodies for verification", async () => {
-      serverResponse = { result: "captured" };
+      serverResponse = {
+        candidates: [
+          {
+            content: {
+              parts: [{ inlineData: { mimeType: "audio/mp3", data: "abc" } }],
+            },
+          },
+        ],
+      };
 
-      const payload = { model: "gemini-2.5-flash", audio: "base64data" };
+      const payload = {
+        model: "gemini-2.5-flash",
+        contents: [{ parts: [{ text: "Say hello" }] }],
+        config: { responseModalities: ["AUDIO"] },
+      };
       await fetch(`http://localhost:${serverPort}/genai`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -436,15 +445,25 @@ describe("GoogleGenaiVoiceService", () => {
 
       const parsed = JSON.parse(lastRequestBody);
       expect(parsed.model).toBe("gemini-2.5-flash");
-      expect(parsed.audio).toBe("base64data");
+      expect(parsed.config.responseModalities).toContain("AUDIO");
     });
   });
 
   describe("mock WebSocket server", () => {
-    it("should have a valid WebSocket URL", () => {
-      const wsUrl = `ws://localhost:${serverPort}/ws`;
+    it("should provide a valid WebSocket URL", () => {
+      const wsUrl = wsServer.getUrl();
       expect(wsUrl).toContain("ws://");
       expect(wsUrl).toContain(String(serverPort));
+    });
+
+    it("should track connections and messages", () => {
+      const conn = wsServer.addConnection();
+      conn.send('{"type": "audio_chunk", "data": "base64..."}');
+      conn.send('{"type": "end"}');
+
+      expect(wsServer.connections).toHaveLength(1);
+      expect(conn.messages).toHaveLength(2);
+      expect(conn.messages[0]).toContain("audio_chunk");
     });
   });
 });

@@ -10,5 +10,18 @@ export default defineConfig({
     },
     silent: true,
     exclude: ["**/node_modules/**", "**/dist/**"],
+    coverage: {
+      provider: "v8",
+      include: [
+        "src/voice/**",
+        "src/context/form-detection-provider.ts",
+        "src/skill/built-in/form-assistant/**",
+      ],
+      reporter: ["text", "text-summary"],
+      thresholds: {
+        lines: 80,
+        branches: 70,
+      },
+    },
   },
 });

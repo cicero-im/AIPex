@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAudioPlayer } from "./audio-player.js";
 
 let mockAudioInstance: {
@@ -52,15 +52,9 @@ vi.stubGlobal("Audio", MockAudio);
 
 describe("AudioPlayer", () => {
   beforeEach(() => {
-    vi.resetAllMocks();
+    mockCreateObjectURL.mockClear();
     mockCreateObjectURL.mockReturnValue("blob:mock-url");
-    // Reset MockAudio prototype methods
-    MockAudio.prototype.play = vi.fn().mockResolvedValue(undefined);
-    MockAudio.prototype.pause = vi.fn();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
+    mockRevokeObjectURL.mockClear();
   });
 
   it("should play an audio blob and resolve when ended", async () => {
