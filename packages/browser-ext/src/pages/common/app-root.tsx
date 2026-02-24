@@ -10,7 +10,6 @@ import { I18nProvider } from "@aipexstudio/aipex-react/i18n/context";
 import type { Language } from "@aipexstudio/aipex-react/i18n/types";
 import { ThemeProvider } from "@aipexstudio/aipex-react/theme/context";
 import type { Theme } from "@aipexstudio/aipex-react/theme/types";
-import type { VoiceSessionManager } from "@aipexstudio/browser-runtime";
 import {
   ChromeStorageAdapter,
   createAudioPlayer,
@@ -18,7 +17,7 @@ import {
   createGenaiVoiceService,
   createVoiceSessionManager,
 } from "@aipexstudio/browser-runtime";
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { chromeStorageAdapter } from "../../hooks";
 import { AutomationModeInputToolbar } from "../../lib/automation-mode-toolbar";
@@ -37,25 +36,37 @@ import { VoiceInputSlot } from "../../lib/voice-input-slot";
 const i18nStorageAdapter = new ChromeStorageAdapter<Language>();
 const themeStorageAdapter = new ChromeStorageAdapter<Theme>();
 
-function useVoiceManager(apiKey: string | undefined) {
-  const managerRef = useRef<VoiceSessionManager | null>(null);
-
+function useVoiceManager(
+  apiKey: string | undefined,
+  voiceSettings?: {
+    sttLanguage?: string;
+    ttsVoice?: string;
+    ttsSpeed?: number;
+  },
+) {
   return useMemo(() => {
     if (!apiKey) return null;
-
-    if (!managerRef.current) {
-      const recorder = createAudioRecorder();
-      const player = createAudioPlayer();
-      const voiceService = createGenaiVoiceService({ apiKey });
-      managerRef.current = createVoiceSessionManager({
-        recorder,
-        player,
-        voiceService,
-      });
-    }
-
-    return managerRef.current;
-  }, [apiKey]);
+    const recorder = createAudioRecorder();
+    const player = createAudioPlayer();
+    const voiceService = createGenaiVoiceService({ apiKey });
+    return createVoiceSessionManager({
+      recorder,
+      player,
+      voiceService,
+      sttLanguage: voiceSettings?.sttLanguage,
+      ttsConfig: voiceSettings?.ttsVoice
+        ? {
+            voiceName: voiceSettings.ttsVoice,
+            speed: voiceSettings.ttsSpeed,
+          }
+        : undefined,
+    });
+  }, [
+    apiKey,
+    voiceSettings?.sttLanguage,
+    voiceSettings?.ttsVoice,
+    voiceSettings?.ttsSpeed,
+  ]);
 }
 
 function ChatApp() {
@@ -84,7 +95,7 @@ function ChatApp() {
 
   const googleApiKey =
     settings.aiProvider === "google" ? settings.aiToken : undefined;
-  const voiceManager = useVoiceManager(googleApiKey);
+  const voiceManager = useVoiceManager(googleApiKey, settings.voice);
 
   const voiceMode = settings.voice?.voiceMode ?? "off";
   const showVoiceInput = voiceMode === "send" || voiceMode === "both";

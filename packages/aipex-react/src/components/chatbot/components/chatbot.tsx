@@ -226,7 +226,7 @@ function ChatbotContent({
   const [input, setInput] = useState("");
   const [inputResetCount, setInputResetCount] = useState(0);
 
-  const showOnboarding = settings?.onboardingCompleted === false;
+  const showOnboarding = settings?.onboardingCompleted !== true;
 
   const handleOnboardingComplete = useCallback(() => {
     void configCtx?.updateSetting("onboardingCompleted", true);

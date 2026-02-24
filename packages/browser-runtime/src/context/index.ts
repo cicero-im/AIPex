@@ -19,6 +19,7 @@ export { TabsProvider } from "./tabs-provider";
 
 import { BookmarksProvider } from "./bookmarks-provider";
 import { CurrentPageProvider } from "./current-page-provider";
+import { FormDetectionProvider } from "./form-detection-provider";
 import { HistoryProvider } from "./history-provider";
 import { ScreenshotProvider } from "./screenshot-provider";
 import { TabsProvider } from "./tabs-provider";
@@ -33,6 +34,7 @@ export const allBrowserProviders = [
   new BookmarksProvider(),
   new ScreenshotProvider(),
   new HistoryProvider(),
+  new FormDetectionProvider(),
 ];
 
 /**

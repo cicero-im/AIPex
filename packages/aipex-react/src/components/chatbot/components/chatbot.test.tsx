@@ -67,6 +67,8 @@ async function renderWithAct(
   return renderResult!;
 }
 
+const completedOnboarding = { onboardingCompleted: true };
+
 describe("Chatbot Component", () => {
   let mockAgent: AIPex;
 
@@ -89,20 +91,30 @@ describe("Chatbot Component", () => {
 
   describe("rendering", () => {
     it("should render the chatbot component", async () => {
-      await renderWithAct(<Chatbot agent={mockAgent} />);
+      await renderWithAct(
+        <Chatbot agent={mockAgent} initialSettings={completedOnboarding} />,
+      );
 
       // Should show header with title
       expect(screen.getByText("AIPex")).toBeInTheDocument();
     });
 
     it("should render with custom title", async () => {
-      await renderWithAct(<Chatbot agent={mockAgent} title="My Chat" />);
+      await renderWithAct(
+        <Chatbot
+          agent={mockAgent}
+          title="My Chat"
+          initialSettings={completedOnboarding}
+        />,
+      );
 
       expect(screen.getByText("My Chat")).toBeInTheDocument();
     });
 
     it("should render welcome screen when no messages", async () => {
-      await renderWithAct(<Chatbot agent={mockAgent} />);
+      await renderWithAct(
+        <Chatbot agent={mockAgent} initialSettings={completedOnboarding} />,
+      );
 
       expect(screen.getByText("Welcome to AIPex")).toBeInTheDocument();
     });
@@ -113,7 +125,11 @@ describe("Chatbot Component", () => {
       const CustomHeader = () => <div data-testid="custom-header">Custom</div>;
 
       await renderWithAct(
-        <Chatbot agent={mockAgent} components={{ Header: CustomHeader }} />,
+        <Chatbot
+          agent={mockAgent}
+          initialSettings={completedOnboarding}
+          components={{ Header: CustomHeader }}
+        />,
       );
 
       expect(screen.getByTestId("custom-header")).toBeInTheDocument();
@@ -127,6 +143,7 @@ describe("Chatbot Component", () => {
       await renderWithAct(
         <Chatbot
           agent={mockAgent}
+          initialSettings={completedOnboarding}
           components={{ WelcomeScreen: CustomWelcome }}
         />,
       );
@@ -142,7 +159,11 @@ describe("Chatbot Component", () => {
       );
 
       await renderWithAct(
-        <Chatbot agent={mockAgent} slots={{ emptyState: customEmptyState }} />,
+        <Chatbot
+          agent={mockAgent}
+          initialSettings={completedOnboarding}
+          slots={{ emptyState: customEmptyState }}
+        />,
       );
 
       expect(screen.getByTestId("custom-empty")).toBeInTheDocument();
@@ -165,6 +186,7 @@ describe("Chatbot Component", () => {
       await renderWithAct(
         <Chatbot
           agent={mockAgent}
+          initialSettings={completedOnboarding}
           slots={{ loadingIndicator: customLoader }}
         />,
       );
@@ -177,7 +199,11 @@ describe("Chatbot Component", () => {
   describe("theme customization", () => {
     it("should apply custom className", async () => {
       const { container } = await renderWithAct(
-        <Chatbot agent={mockAgent} className="my-custom-class" />,
+        <Chatbot
+          agent={mockAgent}
+          initialSettings={completedOnboarding}
+          className="my-custom-class"
+        />,
       );
 
       const chatbot = container.firstChild as HTMLElement;
@@ -186,7 +212,11 @@ describe("Chatbot Component", () => {
 
     it("should apply theme className", async () => {
       const { container } = await renderWithAct(
-        <Chatbot agent={mockAgent} theme={{ className: "theme-dark" }} />,
+        <Chatbot
+          agent={mockAgent}
+          initialSettings={completedOnboarding}
+          theme={{ className: "theme-dark" }}
+        />,
       );
 
       const chatbot = container.firstChild as HTMLElement;
@@ -197,6 +227,7 @@ describe("Chatbot Component", () => {
       const { container } = await renderWithAct(
         <Chatbot
           agent={mockAgent}
+          initialSettings={completedOnboarding}
           theme={{
             variables: {
               "--chatbot-primary": "red",
@@ -217,7 +248,9 @@ describe("Chatbot Component", () => {
         runtime: { openOptionsPage },
       });
 
-      await renderWithAct(<Chatbot agent={mockAgent} />);
+      await renderWithAct(
+        <Chatbot agent={mockAgent} initialSettings={completedOnboarding} />,
+      );
 
       const settingsButton = screen.getByText("Settings");
       fireEvent.click(settingsButton);
@@ -227,7 +260,9 @@ describe("Chatbot Component", () => {
     });
 
     it("should call reset when new chat button is clicked", async () => {
-      await renderWithAct(<Chatbot agent={mockAgent} />);
+      await renderWithAct(
+        <Chatbot agent={mockAgent} initialSettings={completedOnboarding} />,
+      );
 
       const newChatButton = screen.getByText("New Chat");
       fireEvent.click(newChatButton);
@@ -237,7 +272,9 @@ describe("Chatbot Component", () => {
     });
 
     it("should send suggestion text when welcome suggestion is clicked", async () => {
-      await renderWithAct(<Chatbot agent={mockAgent} />);
+      await renderWithAct(
+        <Chatbot agent={mockAgent} initialSettings={completedOnboarding} />,
+      );
 
       const suggestion = screen.getByText(
         "Help me organize my browser tabs by topic",
@@ -377,7 +414,9 @@ describe("Chatbot Accessibility", () => {
   });
 
   it("should have accessible buttons", async () => {
-    await renderWithAct(<Chatbot agent={mockAgent} />);
+    await renderWithAct(
+      <Chatbot agent={mockAgent} initialSettings={completedOnboarding} />,
+    );
 
     const settingsButton = screen.getByText("Settings");
     const newChatButton = screen.getByText("New Chat");
@@ -405,7 +444,9 @@ describe("Chatbot State Management", () => {
       createEventGenerator(events),
     );
 
-    await renderWithAct(<Chatbot agent={mockAgent} />);
+    await renderWithAct(
+      <Chatbot agent={mockAgent} initialSettings={completedOnboarding} />,
+    );
 
     // Initially should show welcome screen
     expect(screen.getByText("Welcome to AIPex")).toBeInTheDocument();
@@ -421,11 +462,15 @@ describe("Chatbot State Management", () => {
       createEventGenerator(events),
     );
 
-    const { rerender } = await renderWithAct(<Chatbot agent={mockAgent} />);
+    const { rerender } = await renderWithAct(
+      <Chatbot agent={mockAgent} initialSettings={completedOnboarding} />,
+    );
 
     // Re-render with same props
     await act(async () => {
-      rerender(<Chatbot agent={mockAgent} />);
+      rerender(
+        <Chatbot agent={mockAgent} initialSettings={completedOnboarding} />,
+      );
     });
 
     // Should still show the same content

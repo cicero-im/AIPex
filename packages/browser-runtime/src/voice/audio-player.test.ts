@@ -37,13 +37,10 @@ class MockAudio {
   onerror: (() => void) | null = null;
 
   constructor(_url?: string) {
-    const instance = createMockAudioInstance();
-    this.play = instance.play;
-    this.pause = instance.pause;
+    createMockAudioInstance();
+    this.play = mockAudioInstance.play;
+    this.pause = mockAudioInstance.pause;
     this.src = _url ?? "";
-    // Wire up so test can access via mockAudioInstance
-    Object.assign(mockAudioInstance, this);
-    // Also make the instance reference point to this
     mockAudioInstance = this;
   }
 }
@@ -98,7 +95,7 @@ describe("AudioPlayer", () => {
 
     expect(player.isPlaying()).toBe(false);
     expect(mockAudioInstance.pause).toHaveBeenCalled();
-    expect(mockRevokeObjectURL).toHaveBeenCalled();
+    expect(mockRevokeObjectURL).toHaveBeenCalledWith("blob:mock-url");
   });
 
   it("should stop previous playback when a new play is called", async () => {

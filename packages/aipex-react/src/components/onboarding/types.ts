@@ -11,8 +11,3 @@ export interface OnboardingAction {
   label: string;
   skipLabel?: string;
 }
-
-export interface OnboardingState {
-  completed: boolean;
-  currentStep: number;
-}

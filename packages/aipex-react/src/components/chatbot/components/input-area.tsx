@@ -218,7 +218,9 @@ export function DefaultInputArea({
           {/* Voice Input Button */}
           {slots.voiceInput?.({
             onTranscription: (text: string) => {
-              onSubmit(text);
+              if (text.trim()) {
+                onSubmit(text);
+              }
             },
           })}
 

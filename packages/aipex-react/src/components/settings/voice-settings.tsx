@@ -1,7 +1,8 @@
-import type {
-  AppSettings,
-  VoiceMode,
-  VoiceSettings,
+import {
+  type AppSettings,
+  DEFAULT_VOICE_SETTINGS,
+  type VoiceMode,
+  type VoiceSettings,
 } from "@aipexstudio/aipex-core";
 import { MicIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
 import type React from "react";
@@ -62,14 +63,7 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsProps> = ({
   onUpdate,
   disabled = false,
 }) => {
-  const voice = settings.voice ?? {
-    voiceMode: "off" as VoiceMode,
-    ttsVoice: "Kore",
-    ttsSpeed: 1.0,
-    sttLanguage: "en-US",
-    autoStopSilence: 3,
-    autoPlayResponses: true,
-  };
+  const voice = settings.voice ?? DEFAULT_VOICE_SETTINGS;
 
   const updateVoice = useCallback(
     (updates: Partial<VoiceSettings>) => {
@@ -154,7 +148,7 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsProps> = ({
         <>
           <div>
             <label
-              className="text-sm font-medium block mb-2 flex items-center gap-2"
+              className="text-sm font-medium mb-2 flex items-center gap-2"
               htmlFor="tts-voice"
             >
               <Volume2Icon className="w-4 h-4" />

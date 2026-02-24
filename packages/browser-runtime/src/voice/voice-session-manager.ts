@@ -58,6 +58,9 @@ export function createVoiceSessionManager(
     },
 
     async speakResponse(text: string): Promise<void> {
+      if (state !== "idle" && state !== "waiting_for_response") {
+        throw new Error(`Cannot speak response in state: ${state}`);
+      }
       setState("speaking_response");
       try {
         const audioBlob = await voiceService.synthesize(

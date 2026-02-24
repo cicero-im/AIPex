@@ -233,6 +233,20 @@ describe("VoiceSessionManager", () => {
     expect(manager.getState()).toBe("idle");
   });
 
+  it("should throw if speakResponse called during recording", async () => {
+    const manager = createVoiceSessionManager({
+      recorder,
+      player,
+      voiceService,
+    });
+
+    await manager.startRecording();
+
+    await expect(manager.speakResponse("test")).rejects.toThrow(
+      "Cannot speak response in state: recording",
+    );
+  });
+
   describe("send-only mode (no TTS)", () => {
     it("should complete after transcription without speaking", async () => {
       const manager = createVoiceSessionManager({

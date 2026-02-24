@@ -31,8 +31,9 @@ export const TtsPlayButton: React.FC<TtsPlayButtonProps> = ({
     setState("loading");
     try {
       await onPlay(text);
-      setState("playing");
-    } catch {
+      setState("idle");
+    } catch (err) {
+      console.error("[TTS] Playback error:", err);
       setState("idle");
     }
   }, [state, text, onPlay, onStop]);

@@ -55,7 +55,14 @@ export function createAudioRecorder(): IAudioRecorder {
           );
         };
 
-        mediaRecorder.stop();
+        try {
+          mediaRecorder.stop();
+        } catch (err) {
+          cleanup();
+          reject(
+            err instanceof Error ? err : new Error("Failed to stop recording"),
+          );
+        }
       });
     },
 

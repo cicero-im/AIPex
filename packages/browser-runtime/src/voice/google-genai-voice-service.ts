@@ -12,7 +12,7 @@ export function createGenaiVoiceService(
 ): VoiceService {
   const client = new GoogleGenAI({ apiKey: options.apiKey });
   const sttModel = options.sttModel ?? "gemini-2.5-flash";
-  const ttsModel = options.ttsModel ?? "gemini-2.5-flash";
+  const ttsModel = options.ttsModel ?? "gemini-2.5-flash-preview-tts";
 
   return {
     async transcribe(audioBlob: Blob, language?: string): Promise<string> {
@@ -98,11 +98,12 @@ export function createGenaiVoiceService(
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
+  const chunkSize = 8192;
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)));
   }
-  return btoa(binary);
+  return btoa(chunks.join(""));
 }
 
 function base64ToArrayBuffer(base64: string): ArrayBuffer {

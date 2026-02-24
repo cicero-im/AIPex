@@ -85,8 +85,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     if (step.action?.type === "try-voice") {
       onTryVoice?.();
     }
-    handleNext();
-  }, [step, onTryVoice, handleNext]);
+  }, [step, onTryVoice]);
 
   const Illustration = illustrations[step.illustration];
 
