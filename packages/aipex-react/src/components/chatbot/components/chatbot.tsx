@@ -2,6 +2,7 @@ import { useCallback, useContext, useMemo, useState } from "react";
 import { useChat, useChatConfig } from "../../../hooks";
 import { cn } from "../../../lib/utils";
 import type { ChatbotThemeVariables, ContextItem } from "../../../types";
+import { OnboardingScreen } from "../../onboarding/onboarding-screen";
 import { DEFAULT_MODELS } from "../constants";
 import {
   AgentContext,
@@ -214,14 +215,22 @@ function ChatbotContent({
   const themeCtx = useContext(ThemeContext);
   const chatCtx = useContext(ChatContext);
   const agentCtx = useContext(AgentContext);
+  const configCtx = useContext(ConfigContext);
 
   const { className, style } = themeCtx;
   const { messages, status, sendMessage, interrupt, reset, regenerate } =
     chatCtx || {};
   const { isReady: isAgentReady } = agentCtx || {};
+  const settings = configCtx?.settings;
 
   const [input, setInput] = useState("");
   const [inputResetCount, setInputResetCount] = useState(0);
+
+  const showOnboarding = settings?.onboardingCompleted !== true;
+
+  const handleOnboardingComplete = useCallback(() => {
+    void configCtx?.updateSetting("onboardingCompleted", true);
+  }, [configCtx]);
 
   const handleSubmit = useCallback(
     (text: string, files?: File[], contexts?: ContextItem[]) => {
@@ -247,6 +256,20 @@ function ChatbotContent({
     setInput("");
     setInputResetCount((count) => count + 1);
   }, [reset]);
+
+  if (showOnboarding) {
+    return (
+      <div
+        className={cn(
+          "flex h-full w-full flex-col overflow-hidden rounded-lg border bg-background",
+          className,
+        )}
+        style={style}
+      >
+        <OnboardingScreen onComplete={handleOnboardingComplete} />
+      </div>
+    );
+  }
 
   return (
     <div

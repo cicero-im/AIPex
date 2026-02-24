@@ -14,12 +14,15 @@ export {
   createConversationConfig,
   DEFAULT_APP_SETTINGS,
   DEFAULT_CONVERSATION_CONFIG,
+  DEFAULT_VOICE_SETTINGS,
   detectProviderFromHost,
   isValidConversationStorage,
   normalizeConversationConfig,
   type ProviderType,
   STORAGE_KEYS,
   type StorageKey,
+  type VoiceMode,
+  type VoiceSettings,
   validateAutomationMode,
 } from "./config/index.js";
 

@@ -215,6 +215,15 @@ export function DefaultInputArea({
             )}
           </PromptInputTools>
 
+          {/* Voice Input Button */}
+          {slots.voiceInput?.({
+            onTranscription: (text: string) => {
+              if (text.trim()) {
+                onSubmit(text);
+              }
+            },
+          })}
+
           {/* Submit/Stop Button */}
           {slots.inputToolbar ? (
             slots.inputToolbar({

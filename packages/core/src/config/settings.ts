@@ -2,6 +2,26 @@ import type { AIProviderKey } from "./ai-providers.js";
 
 export type ProviderType = "google" | "openai" | "claude";
 
+export type VoiceMode = "off" | "send" | "receive" | "both";
+
+export interface VoiceSettings {
+  voiceMode: VoiceMode;
+  ttsVoice?: string;
+  ttsSpeed?: number;
+  sttLanguage?: string;
+  autoStopSilence?: number;
+  autoPlayResponses?: boolean;
+}
+
+export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
+  voiceMode: "off",
+  ttsVoice: "Kore",
+  ttsSpeed: 1.0,
+  sttLanguage: "en-US",
+  autoStopSilence: 3,
+  autoPlayResponses: true,
+};
+
 export interface CustomModelConfig {
   id: string;
   name?: string;
@@ -37,6 +57,8 @@ export interface AppSettings {
    * Multiple BYOK custom model configurations
    */
   customModels?: CustomModelConfig[];
+  voice?: VoiceSettings;
+  onboardingCompleted?: boolean;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -47,4 +69,5 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   providerEnabled: false,
   defaultModel: undefined,
   customModels: [],
+  voice: DEFAULT_VOICE_SETTINGS,
 };
